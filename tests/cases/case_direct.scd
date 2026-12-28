@@ -180,10 +180,14 @@ var spec = { |lo, hi, def, warp = \exp| ControlSpec(lo, hi, warp, 0, def) };
 	SynthDef(\case_TWindex, { var t = Impulse.ar(200), k = Impulse.kr(200);
 		Out.ar(0, [TWindex.ar(t, [1, 3, 2, 4], 1), TWindex.ar(t, [0.2, 0.3, 0.3], 0), K2A.ar(TWindex.kr(k, [0.5, 0.25, 0.25]))] * 0.2) },
 		metadata: (signals: [\silence])),
-	// Pluck: kr trigger (next_kk), audio trigger (ak), audio coef (ka, aa); knob-swept delay time
-	SynthDef(\case_Pluck, { |dt = 0.005| var n = in.value, ta = Impulse.ar(3), tk = Impulse.kr(3), c = SinOsc.ar(0.5) * 0.4;
+	// Pluck: four trigger/coef rate combinations, with a fixed and a moving delay.
+	SynthDef(\case_Pluck, { |dt = 0.005|
+		var n = in.value, ta = Impulse.ar(3), tk = Impulse.kr(3), c = SinOsc.ar(0.5) * 0.4;
+		var moving = 0.01437 + (LFPulse.kr(7) * 0.02181);
 		Out.ar(0, [Pluck.ar(n, tk, 0.05, dt, 2, 0.4), Pluck.ar(n, ta, 0.05, dt * 1.5, 1, -0.3),
-			Pluck.ar(n, tk, 0.05, dt, 2, c), Pluck.ar(n, ta, 0.05, dt * 0.7, 3, c)] * 0.4) },
+			Pluck.ar(n, tk, 0.05, dt, 2, c), Pluck.ar(n, ta, 0.05, dt * 0.7, 3, c),
+			Pluck.ar(n, tk, 0.05, moving, 2, 0.4), Pluck.ar(n, ta, 0.05, moving, 1, -0.3),
+			Pluck.ar(n, tk, 0.05, moving, 2, c), Pluck.ar(n, ta, 0.05, moving, 3, c)] * 0.4) },
 		metadata: (specs: (dt: spec.(0.001, 0.04, 0.005)))),
 	// Sum3, Sum4 (sclang merges a + b + c into them): ar, ar with kr and constant terms, kr; and
 	// DynKlank (Ringz bank summed through Sum3/Sum4)

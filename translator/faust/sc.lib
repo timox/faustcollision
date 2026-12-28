@@ -2495,12 +2495,14 @@ kprev(g) = select2(ba.time < blocksize, g@blocksize, g);
 seqramp(x) = (\(y1).(select2(blk0, fadd(y1, s), prv))) ~ _
 with { prv = kprev(x); s = fmul(fsub(x, prv), 1.0 / blocksize); };
 // float accumulator ramped only in blocks where ch (Pan4: stored gains drift from targets)
-gacc(x, ch) = (\(v, s).(st(v, s))) ~ (_, _) : !, !, _
+gacc(x, ch) = gacc_phase(x, ch, 0);
+gacc_phase(x, ch, after) = (\(v, s).(st(v, s))) ~ (_, _) : !, !, _
 with {
-    st(v, s) = fadd(v0, s1), s1, v0
+    st(v, s) = v1, s1, select2(after, v0, v1)
     with {
         v0 = select2(ba.time == 0, v, x);
         s1 = select2(blk0, s, select2(ch, 0.0, fmul(fsub(x, v0), 1.0 / blocksize)));
+        v1 = fadd(v0, s1);
     };
 };
 kchanged(x) = x != kprev(x);
@@ -3328,7 +3330,12 @@ rampafter(c) = select2(n == p, p + (n - p) / blocksize * float(ba.time % blocksi
 with { n = a2k(c); p = select2(ba.time < blocksize, n@blocksize, n); };
 pluck_g(trigar, coefar, x, trig, maxdt, dt, dect, coef) = (\(fw, fl, fc).(loop(fw, fl, fc))) ~ (_, _, _) : !, !, !, _
 with {
-    d = dsampm_k(dt, maxdt, 2.0);
+    // SC 3.14.1 DelayUGens.cpp:5851-6545: advance the stored delay before reading the tap.
+    // Only the startup variant of next_ak includes a coef-only change in the ramp condition.
+    startup = ba.time < int(dlylen(maxdt, ma.SR));
+    checkcoef = (coefar == 0) & ((trigar == 0) | startup);
+    changed = kchanged(a2k(dt)) | kchanged(a2k(dect)) | (checkcoef & kchanged(a2k(coef)));
+    d = gacc_phase(dsampm(a2k(dt), maxdt, 2.0), changed, 1);
     fb = rampafter(calcfb(a2k(dt), a2k(dect)));
     cf = select2(coefar == 1, rampafter(coef), coef);
     tg = select2(trigar == 1, a2k(trig), trig);
