@@ -1409,6 +1409,7 @@ tier = "direct"
 inputs = ["in", "lagTime"]
 # long times put the coefficient within ~1e-4 of 1: float floor 1.6e-4 measured at 0.5 s
 faust = { ar = "sc.lag({in}, {lagTime})", kr = "sc.lag_kr({in}, {lagTime})" }
+self_hold = true
 compare = "waveform"
 # kr: one step per block (sc.*_kr), measured 2.5e-06 (float coefficient and state)
 tol = 3e-4

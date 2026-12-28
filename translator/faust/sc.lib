@@ -2903,7 +2903,15 @@ rec1_kr(f, y0init, x, b) = (\(fy).(nv, nv with {
         y1 = select2(ba.time == 0, fy, y0init);
         nv = select2(krclk, y1, zap(f(x, y1, b)));
     })) ~ _ : !, _;
-lag_kr(x, t) = rec1_kr(lagstep, x, x, dec60k(t));
+// Lag_next_1 (FilterUGens.cpp:547) retains a double state and emits its rounded float.
+// daddfB normalizes the pair, so the high word is the float output. Compute the next
+// pair only at the block boundary and hold both words for the remainder of the block.
+lag_kr(x, t) = step ~ (_, _) : _, !
+with {
+    step(hf, lf) = (select2(ba.time == 0, hf, x), select2(ba.time == 0, lf, 0.0))
+        : daddfB(0.0 - x) : \(h, l).(dmulf(h, l, dec60k(t))) : daddfB(x)
+        : \(nh, nl).(control(zap(nh), krclk), control(select2(zap(nh) == 0.0, nl, 0.0), krclk));
+};
 lag2_kr(x, t) = rec1_kr(lagstep, x, rec1_kr(lagstep, x, x, b), b) with { b = dec60k(t); };
 lag3_kr(x, t) = rec1_kr(lagstep, x, rec1_kr(lagstep, x, rec1_kr(lagstep, x, x, b), b), b) with { b = dec60k(t); };
 lagud_kr(x, tu, td) = (\(fy).(nv, nv with {
