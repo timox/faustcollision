@@ -103,14 +103,14 @@ def compile_cpp(dsp: Path) -> Path:
     return exe
 
 
-def render_cpp(dsp: Path, x: np.ndarray, settings: dict | None = None):
+def render_cpp(dsp: Path, x: np.ndarray, settings: dict | None = None, *, sample_rate=SR):
     """As render(), through the C++ build: input 0 gets x, other inputs zeros."""
     exe = compile_cpp(dsp)
     n = len(x)
     with tempfile.TemporaryDirectory() as tmp:
         fin, fout = Path(tmp) / "in.f32", Path(tmp) / "out.f32"
         np.asarray(x, dtype=np.float32).tofile(fin)
-        args = [str(exe), str(fin), str(fout), str(n)] + [f"{k}={float(v)!r}" for k, v in (settings or {}).items()]
+        args = [str(exe), str(fin), str(fout), str(n), f"--sample-rate={sample_rate}"] + [f"{k}={float(v)!r}" for k, v in (settings or {}).items()]
         proc = subprocess.run(args, capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(f"{exe.name} failed ({proc.returncode}): {proc.stderr}")

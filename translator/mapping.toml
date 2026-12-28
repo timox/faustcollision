@@ -2361,10 +2361,9 @@ case = "case_ServerInfo"
 
 [ControlDur]
 tier = "direct"
-# DelayUGens.cpp:434-448: written once by the constructor (a double cast to float); the
-# sample rate is fixed at translation time (derive.SR)
-derive = "server_info"
-faust = { ir = "{cdur}" }
+# DelayUGens.cpp:434-448: ControlDur_Ctor writes BUFDUR; derive from the
+# initialized sample rate and the existing SC control block size.
+faust = { ir = "float(sc.blocksize / ma.SR)" }
 compare = "waveform"
 tol = 0
 case = "case_ServerInfo"

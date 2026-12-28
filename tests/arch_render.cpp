@@ -1,6 +1,6 @@
 // Faust architecture for the C++ renders of layer 2 (tests/faustrun.py render_cpp): the
 // code a target compiles, run offline. Usage:
-//   prog <in.f32> <out.f32> <frames> [label=value ...]
+//   prog <in.f32> <out.f32> <frames> [--sample-rate=Hz] [label=value ...]
 // in.f32: the inputs as float32, channel after channel (frames samples each);
 // out.f32: the outputs, likewise. Processed in blocks of 64, as DawDreamer and scsynth.
 #include <cstdio>
@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <cmath>
+#include <climits>
 #include <algorithm>
 
 #include "faust/dsp/dsp.h"
@@ -21,15 +22,24 @@
 
 int main(int argc, char** argv) {
     if (argc < 4) {
-        std::fprintf(stderr, "usage: %s in.f32 out.f32 frames [label=value ...]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s in.f32 out.f32 frames [--sample-rate=Hz] [label=value ...]\n", argv[0]);
         return 2;
     }
     const long n = std::atol(argv[3]);
+    int rate = 48000, firstControl = 4;
+    const char* rateOption = "--sample-rate=";
+    if (argc > 4 && std::strncmp(argv[4], rateOption, std::strlen(rateOption)) == 0) {
+        char* end = nullptr;
+        const long value = std::strtol(argv[4] + std::strlen(rateOption), &end, 10);
+        if (!end || *end != '\0' || value <= 0 || value > INT_MAX) return 2;
+        rate = static_cast<int>(value);
+        ++firstControl;
+    }
     mydsp d;
-    d.init(48000);
+    d.init(rate);
     MapUI ui;
     d.buildUserInterface(&ui);
-    for (int a = 4; a < argc; a++) {
+    for (int a = firstControl; a < argc; a++) {
         std::string kv(argv[a]);
         size_t eq = kv.find('=');
         if (eq == std::string::npos) return 2;

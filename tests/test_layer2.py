@@ -33,3 +33,15 @@ def test_fidelity(name, job, record):
     record(layer=2, **{"def": name}, tag=job["tag"], metric=t["compare"], score=s, tol=t["tol"],
            result="pass" if ok else "FAIL")
     assert np.isfinite(s) and ok, f"{t['compare']} score {s:.4g} > tol {t['tol']}"
+
+
+@pytest.mark.parametrize("rate", [44100, 96000])
+def test_control_duration_uses_initialized_rate(rate):
+    if conftest.PROJECT != ROOT:
+        pytest.skip("library regression case")
+    # Channel 3 (zero-based) of the existing case_ServerInfo is ControlDur.ir * 750.
+    # Other channels have independent server-info mappings, still qualified at 48 kHz.
+    dsp = conftest.BUILD / "faust" / "case_ServerInfo.dsp"
+    test = faustrun.render_cpp(dsp, np.zeros(2 * faustrun.BLOCK, np.float32), sample_rate=rate)
+    expected = np.float32(np.float32(faustrun.BLOCK / rate) * np.float32(750))
+    np.testing.assert_array_equal(test[:, 3], np.full(len(test), expected, np.float32))
