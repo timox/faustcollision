@@ -29,10 +29,10 @@ Current status and next steps: `docs/next.md` (read it first when resuming).
   block late (`sc.krhold`); kr UGens fed only by kr inputs are sampled at the block start (`sc.a2k`); BinaryOpUGen and K2A ramp kr
   inputs across the block like scsynth (`sc.kr2ar`).
 - Constructor samples (most UGens compute one sample in the constructor) are modelled per UGen.
-- Not modelled: the constructor-time value of an input. Where scsynth reads an input in the
-  constructor (initial state, ramp start), the port uses its first-block value. They differ
-  when the input comes from a UGen whose constructor sample differs from its first block
-  (LF oscillators, XLine, VarSaw...). Regression cases feed such inputs from Line or constants.
+- Constructor-time inputs use `{input_ctor}`. A declared producer expression (audio
+  BPF and zero-phase FreqShift) propagates through the declared stateless operations
+  to consumers such as LeakDC. TrigControl starts at zero. Other producers still
+  use their first-block values, which can differ from their constructor samples.
 - Test signals start with 100 ms of silence; comparisons skip the first block.
 - Double-precision state in scsynth: float pairs (phase), exact integer math (increments,
   counters), closed forms (envelope segments), or a documented float floor.

@@ -189,6 +189,7 @@ def translate(sdef: SynthDef, meta: dict, table=None) -> Translation:
     feedback = [u for u in local_in.values() if u.index in live and local_outs[u.rate]]
 
     names, lines, controls, entries, channels = {}, [], {}, {}, {}
+    constructors, emitted_constructors = {}, set()
     gates = []  # node_alive, doneAction 2: UGens that end the node (every output stops)
     notes = []
     # Out's bus: the Faust outputs are the program's outputs, i.e. bus 0. A control bus (the
@@ -230,6 +231,21 @@ def translate(sdef: SynthDef, meta: dict, table=None) -> Translation:
             # prefixed: a bare name can clash with stdfaust's environments (db, ba, ma...)
             return ctl_wrap.get(key, "{}").format(f"ctl_{_ident(cname)}")
         return names[key]
+
+    def constructor_key(inp):
+        return (inp.ugen, inp.output) if isinstance(inp, Ref) else None
+
+    def is_trigger_control(inp):
+        return isinstance(inp, Ref) and ugens[inp.ugen].cls == "TrigControl"
+
+    def emit_constructor(key):
+        name, body, dependencies = constructors[key]
+        if key not in emitted_constructors:
+            for dep in dependencies:
+                emit_constructor(dep)
+            lines.append(f"    {name} = {body};")
+            emitted_constructors.add(key)
+        return name
 
     for u in ugens:
         e = entry_of(u)
@@ -371,12 +387,18 @@ def translate(sdef: SynthDef, meta: dict, table=None) -> Translation:
         fixed = set(e.get("inputs", []))
         wires = {k: arg(k, v) for k, v in args.items() if isinstance(v, Ref) and k in fixed}
         fmt = {k: (f"w_{k}" if k in wires else arg(k, v)) for k, v in args.items()}
-        # {input_ctor}: the value a constructor reads. Known for TrigControl (its constructor
-        # clears the output: 0); elsewhere the first-block value (constructor-time values are
-        # not modelled otherwise)
+        # {input_ctor}: the sample read before the first block. Reuse an explicit
+        # producer expression when available, or the pre-existing input semantics.
         for k, v in args.items():
-            trig = isinstance(v, Ref) and ugens[v.ugen].cls == "TrigControl"
-            fmt[f"{k}_ctor"] = "0.0" if trig else fmt[k]
+            field = f"{k}_ctor"
+            if "{" + field + "}" not in template:
+                continue
+            key_ctor = constructor_key(v)
+            if key_ctor in constructors:
+                wires[field] = f"control({emit_constructor(key_ctor)}, ba.time == 0)"
+                fmt[field] = f"w_{field}"
+            else:
+                fmt[field] = "0.0" if is_trigger_control(v) else fmt[k]
         if e.get("derive") and exact:  # constructor-time structure (translator/derive.py)
             from . import derive
             consts = {k: args[k].value for k in constant + e.get("derive_when_constant", [])}
@@ -425,6 +447,25 @@ def translate(sdef: SynthDef, meta: dict, table=None) -> Translation:
         n_out = n_out_of(e, u)
         if n_out != len(u.output_rates):
             raise TranslationError(f"{u.cls}: binary has {len(u.output_rates)} outputs, table lists {n_out}")
+        ctor = rec.get("constructor", {}).get(u.rate)
+        if rec.get("constructor_stateless") and any(constructor_key(v) in constructors for v in args.values()):
+            ctor = template
+        if ctor and all(isinstance(args[k], Const) and args[k].value == value
+                        for k, value in rec.get("constructor_require", {}).items()):
+            if n_out != 1:
+                raise TranslationError(f"{u.cls}: constructor samples require a single output")
+            ctor_fmt = fmt.copy()
+            dependencies = []
+            for k, v in args.items():
+                if "{" + k + "}" not in ctor:
+                    continue
+                dep = constructor_key(v)
+                if dep in constructors:
+                    dependencies.append(dep)
+                    ctor_fmt[k] = constructors[dep][0]
+                else:
+                    ctor_fmt[k] = "0.0" if is_trigger_control(v) else expr(v)
+            constructors[(u.index, 0)] = (f"{node}_init", ctor.format(**ctor_fmt), dependencies)
         lines.append(f"    {node} = {body};")
         if n_out == 1:
             names[(u.index, 0)] = node

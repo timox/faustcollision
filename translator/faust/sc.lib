@@ -898,14 +898,15 @@ with {
 };
 
 // LeakDC: y = x - x1 + b y1; x1 starts at in[0], y1 at 0; coefficient ramps when it changes.
-leakdc(x, coef) = (\(fy).(select2(blockend, y, zap(y)), y with {
+leakdc(x, coef) = leakdc_init(x, coef, x);
+leakdc_init(x, coef, initial) = (\(fy).(select2(blockend, y, zap(y)), y with {
         y = x - x1 + b * select2(ba.time == 0, fy, 0.0);
     }) ~ _) : !, _
 with {
     n = a2k(coef);
     p = select2(ba.time < blocksize, n@blocksize, n);
     b = p + (n - p) * float(ba.time % blocksize) / blocksize;
-    x1 = select2(ba.time == 0, x', x);
+    x1 = select2(ba.time == 0, x', initial);
 };
 
 //------------------------------------------------------------------------------
@@ -1067,6 +1068,8 @@ with { a0 = fcoef((rhpfc(f, rq) : _, !, !)); b1 = fcoef((rhpfc(f, rq) : !, _, !)
 bpfnan(t, b) = select2(t == 0.0, b, z / fadd(z, 0.0)) with { z = fadd(t, float(ba.time < 0)); };
 bpfc(f, bw) = t / (1.0 + t), bpfnan(t, 2.0 - (2.0 * t + 2.0 * s2(p)) / (1.0 + t)), bpfnan(t, -1.0 + 2.0 * t / (1.0 + t))
 with { p = f * 2.0 * ma.PI / ma.SR; t = tan(bw * p * 0.5); };
+// BPF_Ctor calls BPF_next_1 once with both states zero (FilterUGens.cpp:2290,2365).
+bpf_ctor(x, f, bw) = x * (bpfc(f, bw) : _, !, !);
 bpf(x, f, bw) = iir2(\(xx, y1, y2).(xx + b1 * y1 + b2 * y2 <: _, a0 * (_ - y2)), x, x)
 with { a0 = fcoef((bpfc(f, bw) : _, !, !)); b1 = fcoef((bpfc(f, bw) : !, _, !)); b2 = fcoef((bpfc(f, bw) : !, !, _)); };
 
@@ -3436,6 +3439,9 @@ itrunc2(a, bh, bl) = int(h) - ((h == floor(h)) & (h > 0.0) & (l < 0.0)) + ((h ==
 with { h = dmulf(bh, bl, a) : _, !; l = dmulf(bh, bl, a) : !, _; };
 // the oscillator and mix: cos, sin, phase -> out
 fs_mix(halfpi, c, s, ph) = fadd(fmul(c, lookupi1(ph + halfpi)), fmul(lookupi1(ph), s));
+// FreqShift_Ctor clears the Hilbert states and calls next_kk once (FilterUGens.cpp:3779).
+freqshift_ctor(cs, hp, x) = par(i, 24, 0.0) : fs_step(cs, x)
+    : (\(c, s).(fs_mix(hp, c, s, 0))), par(i, 24, !);
 // the four calc functions (freq rate, phase rate); phase sums wrap like int32
 fs_phase_k(freq) = iphase(int(dinc(a2k(freq), 29))) + initv(int(dinc(a2k(freq), 29)));
 fs_phase_a(freq) = iphase(int(dinc(freq, 29))) + initv(int(dinc(freq, 29)));

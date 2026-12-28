@@ -64,6 +64,7 @@ kr_interpolate = true
 [BinaryOpUGen.operators.0]
 name = "+"
 faust = "({a} + {b})"
+constructor_stateless = true
 compare = "waveform"
 tol = 1e-06
 case = "case_BinaryOp_add"
@@ -78,6 +79,7 @@ case = "case_BinaryOp_sub"
 [BinaryOpUGen.operators.2]
 name = "*"
 faust = "({a} * {b})"
+constructor_stateless = true
 compare = "waveform"
 tol = 1e-06
 case = "case_BinaryOp_mul"
@@ -1080,7 +1082,7 @@ case = "case_OneZero"
 [LeakDC]
 tier = "direct"
 inputs = ["in", "coef"]
-faust = { ar = "sc.leakdc({in}, {coef})", kr = "sc.leakdc_kr({in}, {coef})" }
+faust = { ar = "sc.leakdc_init({in}, {coef}, {in_ctor})", kr = "sc.leakdc_kr({in}, {coef})" }
 compare = "waveform"
 # kr: one sample per block at SR / 64, new coefficients at once (_next_1); measured 2.4e-07
 tol = 1e-4
@@ -1196,6 +1198,7 @@ inputs = ["in", "freq", "rq"]
 # coefficients in float can differ from scsynth's doubles by 1 ulp; at 50 Hz that moves
 # the gain by up to ~0.3%: tol is twice the measured worst case (the 50 Hz setting)
 faust = { ar = "sc.bpf({in}, {freq}, {rq})", kr = "sc.bpf_kr({in}, {freq}, {rq})" }
+constructor = { ar = "sc.bpf_ctor({in}, {freq}, {rq})" }
 compare = "waveform"
 # kr: one sample per block at SR / 64, new coefficients at once (_next_1); measured 9.5e-06
 tol = 2.5e-3
@@ -2657,6 +2660,8 @@ ar_inputs = ["in"]
 template_by = "freqshift_calc"
 derive = "freqshift_all"
 faust = { ar_kk = "sc.freqshift_kk(({cs}), {hp}, {rh}, {rl}, {in}, {freq}, {phase})", ar_ka = "sc.freqshift_ka(({cs}), {hp}, {rh}, {rl}, {in}, {freq}, {phase})", ar_ak = "sc.freqshift_ak(({cs}), {hp}, {rh}, {rl}, {in}, {freq}, {phase})", ar_aa = "sc.freqshift_aa(({cs}), {hp}, {rh}, {rl}, {in}, {freq}, {phase})" }
+constructor = { ar = "sc.freqshift_ctor(({cs}), {hp}, {in})" }
+constructor_require = { phase = 0.0 }
 compare = "waveform"
 # measured on the C++ path: up to 1.7e-5 (help corpus FreqShift example; the double
 # cascades on float pairs); tol twice that

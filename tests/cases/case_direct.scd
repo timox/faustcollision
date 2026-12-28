@@ -45,6 +45,15 @@ var spec = { |lo, hi, def, warp = \exp| ControlSpec(lo, hi, warp, 0, def) };
 		metadata: (specs: (coef: spec.(-1, 1, 0.5, \lin)))),
 	SynthDef(\case_LeakDC, { |coef = 0.995| Out.ar(0, LeakDC.ar(in.value + 0.3, coef)) },
 		metadata: (specs: (coef: spec.(0.9, 0.9999, 0.995, \lin)))),
+	// Nonzero input at construction distinguishes BPF and FreqShift's constructor samples
+	// from their first block. The add and multiply between them and LeakDC must propagate it.
+	SynthDef(\case_LeakDC_ctor, { |coef = 0.995|
+		var source = in.value + 0.3;
+		var filtered = (BPF.ar(source, 350, 0.2) + BPF.ar(source, 1400, 0.2)) * 4;
+		var shifted = FreqShift.ar(source, 120, 0) * 6;
+		Out.ar(0, LeakDC.ar([source, filtered, shifted], coef))
+	},
+		metadata: (specs: (coef: spec.(0.9, 0.9999, 0.995, \lin)))),
 	// Delays: constant, knob (kr) and audio-rate delay time; Delay1/2
 	SynthDef(\case_DelayN, { |dt = 0.01| Out.ar(0, [DelayN.ar(in.value, 0.2, 0.0123), DelayN.ar(in.value, 0.2, dt), DelayN.ar(in.value, 0.05, in.value.abs * 0.04)]) },
 		metadata: (specs: (dt: spec.(0.0001, 0.2, 0.01)))),
