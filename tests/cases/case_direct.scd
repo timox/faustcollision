@@ -334,7 +334,10 @@ var spec = { |lo, hi, def, warp = \exp| ControlSpec(lo, hi, warp, 0, def) };
 		metadata: (specs: (coef: spec.(0.5, 0.999, 0.99, \lin)))),
 	SynthDef(\case_Slew, { |up = 200| Out.ar(0, Slew.ar(in.value, up, up * 0.5)) },
 		metadata: (specs: (up: spec.(10, 5000, 200)))),
-	SynthDef(\case_DelayC, { |dt = 0.01| Out.ar(0, [DelayC.ar(in.value, 0.2, 0.0123), DelayC.ar(in.value, 0.2, dt), DelayC.ar(in.value, 0.05, in.value.abs * 0.04)]) },
+	SynthDef(\case_DelayC, { |dt = 0.01|
+		var moving = 0.0137 + (LFPulse.kr(7) * 0.0584);
+		Out.ar(0, [DelayC.ar(in.value, 0.2, 0.0123), DelayC.ar(in.value, 0.2, dt), DelayC.ar(in.value, 0.05, in.value.abs * 0.04),
+			DelayC.ar(in.value, 0.2, moving)]) },
 		metadata: (specs: (dt: spec.(0.0001, 0.2, 0.01)))),
 	// Combs and allpasses: knob delay (kr), negative decay (negative feedback), audio-rate delay
 ] ++ [\CombN, \CombL, \CombC, \AllpassN, \AllpassL, \AllpassC].collect { |u|

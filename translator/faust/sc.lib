@@ -1181,7 +1181,23 @@ dsampm_k(dt, maxdt, mind) = select2(n == p, p + (n - p) / blocksize * float(ba.t
 with { n = dsampm(a2k(dt), maxdt, mind); p = select2(ba.time < blocksize, n@blocksize, n); };
 frc(d) = d - float(int(d));
 delayc_d(x, d, maxdt) = cubic(frc(d), dly(x, d - 1.0, maxdt), dly(x, d, maxdt), dly(x, d + 1.0, maxdt), dly(x, d + 2.0, maxdt));
-delayc(x, maxdt, dt) = delayc_d(x, dsampm_k(dt, maxdt, 1.0), maxdt);   // DelayC: InterpolationUnit, min 1
+// DelayX_perform (SC 3.14.1, DelayUGens.cpp:3497-3520): on a new kr target, add the float slope
+// to the stored delay for each sample; do not reconstruct it from the previous target.
+delayc(x, maxdt, dt) = delayc_d(x, d, maxdt)
+with {
+    d = (\(prev, ps).(step(prev, ps))) ~ (_, _) : !, !, _
+    with {
+        nd = dsampm(a2k(dt), maxdt, 1.0);
+        tick = ba.time % blocksize == 0;
+        changed = a2k(dt) != a2k(dt)@blocksize;
+        step(prev, ps) = next, slope, next
+        with {
+            base = select2(ba.time == 0, prev, nd);
+            slope = select2(tick, ps, select2(changed & (ba.time > 0), 0.0, (nd - base) / blocksize));
+            next = base + slope;
+        };
+    };
+};
 delayc_ar(x, maxdt, dt) = delayc_d(x, dsampm(dt, maxdt, 1.0), maxdt);
 
 // feedback for a -60 dB decay: sign of decaytime, 0 if either time is 0 (sc_CalcFeedback)
