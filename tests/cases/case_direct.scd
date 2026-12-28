@@ -385,6 +385,12 @@ var spec = { |lo, hi, def, warp = \exp| ControlSpec(lo, hi, warp, 0, def) };
 		metadata: (specs: (room: spec.(0, 1, 0.5, \lin)))),
 	SynthDef(\case_FreeVerb2, { |room = 0.5| Out.ar(0, FreeVerb2.ar(in.value, in.value * -0.5, 0.5, room, 0.5)) },
 		metadata: (specs: (room: spec.(0, 1, 0.5, \lin)))),
+	SynthDef(\case_FreeVerb2_ctor, { |room = 0.5|
+		var left = in.value + 0.27;
+		var right = (in.value * -0.5) - 0.09;
+		Out.ar(0, FreeVerb2.ar(left, right, 1, room, 0.5))
+	},
+		metadata: (specs: (room: spec.(0, 1, 0.5, \lin)))),
 	SynthDef(\case_GVerb, { |revtime = 3| Out.ar(0, GVerb.ar(in.value, 10, revtime, 0.5, 0.5, 15, 1, 0.7, 0.5, 300) * 0.5) },
 		metadata: (specs: (revtime: spec.(0.5, 10, 3)))),
 	// Klank: 3 partials (remainder only), 6 partials (remainder + one group), scaled/offset

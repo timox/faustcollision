@@ -1648,7 +1648,7 @@ case = "case_FreeVerb"
 tier = "direct"
 inputs = ["in", "in2", "mix", "room", "damp"]
 outputs = 2
-faust = { ar = "sc.freeverb2({in}, {in2}, {mix}, {room}, {damp})" }
+faust = { ar = "sc.freeverb2_init({in}, {in2}, {mix}, {room}, {damp}, {in_ctor} + {in2_ctor})" }
 compare = "waveform"
 tol = 1e-5
 case = "case_FreeVerb2"

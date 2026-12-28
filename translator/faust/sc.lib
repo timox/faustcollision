@@ -1431,23 +1431,27 @@ with {
 //------------------------------------------------------------------------------
 // FreeVerb (ReverbUGens.cpp, itself generated from Faust in 2005): 8 lowpass-feedback
 // combs and 4 allpasses with fixed lengths in samples (not scaled to SR). Sums keep
-// scsynth's grouping (fadd: no reassociation). The constructor sample is not modelled
-// (it only matters if the input does not start with silence).
+// scsynth's grouping (fadd: no reassociation). FreeVerb2_Ctor runs one sample
+// through the wet combs before the first block; all other histories start at zero.
 //------------------------------------------------------------------------------
 fvclip(v) = max(0.0, min(1.0, a2k(v)));
 // comb of length L: c[n] = w[n - L], w = 0.015 in + room lp, lp[n] = d1 c[n-1] + d2 lp[n-1]
-fvcomb(L, x, room, d1, d2) = (\(fc).(w(fc) @ L)) ~ _
-with { w(fc) = (0.015 * x) + room * ((\(flp).((d1 * fc) + (d2 * flp))) ~ _); };
+fvcomb(L, excitation, room, d1, d2, shift) = (\(fc).(w(fc) @ (L - shift))) ~ _
+with { w(fc) = excitation + (room * ((\(flp).((d1 * fc) + (d2 * flp))) ~ _))@shift; };
 // allpass of length L on x: T[n] = w[n - L], w[n] = 0.5 T[n-1] + x[n] (x given as a sum
 // to add in scsynth's order), out = T - x
 // the wet signal: comb input xc, combs of lengths k1..k8, allpasses a1 (fed by the combs)
 // down to a4 (the output)
-fvwet(xc, r5, d1, d2, k1, k2, k3, k4, k5, k6, k7, k8, a1, a2, a3, a4) = ap(a4, ap(a3, ap(a2, r3)))
+fvwet(xc, r5, d1, d2, ctor, shift, k1, k2, k3, k4, k5, k6, k7, k8, a1, a2, a3, a4) = ap(a4, ap(a3, ap(a2, r3)))
 with {
-    c4 = fvcomb(k1, xc, r5, d1, d2); c6 = fvcomb(k2, xc, r5, d1, d2);
-    c8 = fvcomb(k3, xc, r5, d1, d2); c10 = fvcomb(k4, xc, r5, d1, d2);
-    c12 = fvcomb(k5, xc, r5, d1, d2); c14 = fvcomb(k6, xc, r5, d1, d2);
-    c16 = fvcomb(k7, xc, r5, d1, d2); c18 = fvcomb(k8, xc, r5, d1, d2);
+    // At shift=1, share the excitation with one constructor sample prefixed.
+    // The comb delay loses one sample and its feedback is delayed by one, so
+    // normal inputs and parameter changes keep the same sample index.
+    excitation = select2(shift, 0.015 * xc, select2(ba.time == 0, (0.015 * xc)@1, 0.015 * ctor));
+    c4 = fvcomb(k1, excitation, r5, d1, d2, shift); c6 = fvcomb(k2, excitation, r5, d1, d2, shift);
+    c8 = fvcomb(k3, excitation, r5, d1, d2, shift); c10 = fvcomb(k4, excitation, r5, d1, d2, shift);
+    c12 = fvcomb(k5, excitation, r5, d1, d2, shift); c14 = fvcomb(k6, excitation, r5, d1, d2, shift);
+    c16 = fvcomb(k7, excitation, r5, d1, d2, shift); c18 = fvcomb(k8, excitation, r5, d1, d2, shift);
     f8 = fadd(c16, c18);
     // first allpass: written ((0.5 T' + c4) + (c6 + c8)) + ((c10 + c12) + (c14 + f8)),
     // output T - (((c4 + c6) + (c8 + c10)) + ((c12 + c14) + f8))
@@ -1455,13 +1459,14 @@ with {
     r3 = fsub(t3, fadd(fadd(fadd(c4, c6), fadd(c8, c10)), fadd(fadd(c12, c14), f8)));
     ap(L, xin) = fsub(t, xin) with { t = (\(fT).(fadd(0.5 * fT, xin) @ L)) ~ _; };
 };
-freeverb(x, mix, room, damp) = (1.0 - m) * x + m * fvwet(x, r5, d1, d2, 1617, 1557, 1491, 1422, 1277, 1116, 1188, 1356, 556, 441, 341, 225)
+freeverb(x, mix, room, damp) = (1.0 - m) * x + m * fvwet(x, r5, d1, d2, 0.0, 0, 1617, 1557, 1491, 1422, 1277, 1116, 1188, 1356, 556, 441, 341, 225)
 with { m = fvclip(mix); r5 = 0.7 + 0.28 * fvclip(room); d2 = 0.4 * fvclip(damp); d1 = 1.0 - d2; };
 // FreeVerb2: both channels' combs fed by 0.015 (left + right); the right channel's lengths
 // are the left's plus 23; mix, room and damp are not clipped (unlike FreeVerb)
-freeverb2(l, r, mix, room, damp) =
-    (1.0 - m) * l + m * fvwet(l + r, r5, d1, d2, 1617, 1557, 1491, 1422, 1277, 1116, 1188, 1356, 556, 441, 341, 225),
-    (1.0 - m) * r + m * fvwet(l + r, r5, d1, d2, 1640, 1580, 1514, 1445, 1300, 1139, 1211, 1379, 579, 464, 364, 248)
+freeverb2(l, r, mix, room, damp) = freeverb2_init(l, r, mix, room, damp, l + r);
+freeverb2_init(l, r, mix, room, damp, ctor) =
+    (1.0 - m) * l + m * fvwet(l + r, r5, d1, d2, ctor, 1, 1617, 1557, 1491, 1422, 1277, 1116, 1188, 1356, 556, 441, 341, 225),
+    (1.0 - m) * r + m * fvwet(l + r, r5, d1, d2, ctor, 1, 1640, 1580, 1514, 1445, 1300, 1139, 1211, 1379, 579, 464, 364, 248)
 with { m = a2k(mix); r5 = 0.7 + 0.28 * a2k(room); d2 = 0.4 * a2k(damp); d1 = 1.0 - d2; };
 
 //------------------------------------------------------------------------------
